@@ -16,6 +16,22 @@
 	"upload_source_maps": true,
 	"compatibility_flags": [
 		"nodejs_compat"
+	],
+	/**
+	 * KV Namespace bindings.
+	 * https://developers.cloudflare.com/workers/runtime-apis/kv/
+	 *
+	 * The `id` below is a placeholder. Before deploying, create the namespace
+	 * (`npx wrangler kv namespace create WAITLIST`) and replace both `id` and
+	 * `preview_id` with the returned IDs. Local dev emulates the binding
+	 * regardless of the value, so the build is unaffected.
+	 */
+	"kv_namespaces": [
+		{
+			"binding": "WAITLIST",
+			"id": "PLACEHOLDER_KV_NAMESPACE_ID",
+			"preview_id": "PLACEHOLDER_KV_PREVIEW_ID"
+		}
 	]
 	/**
 	 * Smart Placement

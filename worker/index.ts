@@ -3,11 +3,13 @@ interface WaitlistEntry {
   createdAt: string
 }
 
-// In-memory store for the beta. Swap for a KV / D1 binding when you wire up
-// real persistence — the front end already talks to this route over fetch().
-const waitlist: WaitlistEntry[] = []
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// Keys used inside the WAITLIST KV namespace.
+//   entry:<email>  -> JSON-encoded WaitlistEntry (presence == already on list)
+//   counter        -> stringified number of confirmed entries, for position
+const ENTRY_PREFIX = 'entry:'
+const COUNTER_KEY = 'counter'
 
 const json = (body: unknown, status = 200, extra?: HeadersInit) =>
   new Response(JSON.stringify(body), {
@@ -16,7 +18,7 @@ const json = (body: unknown, status = 200, extra?: HeadersInit) =>
   })
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url)
 
     if (url.pathname === '/api/waitlist') {
@@ -42,16 +44,32 @@ export default {
         return json({ error: 'A valid email address is required.' }, 400)
       }
 
-      if (waitlist.some((entry) => entry.email === email)) {
+      const entryKey = ENTRY_PREFIX + email
+
+      // Already on the list? KV get() returns null for a miss.
+      const existing = await env.WAITLIST.get(entryKey)
+      if (existing !== null) {
         return json({ ok: true, message: "You're already on the list!" })
       }
 
-      waitlist.push({ email, createdAt: new Date().toISOString() })
+      const createdAt = new Date().toISOString()
+
+      // Append the entry and bump the position counter. Each put resolves
+      // independently — order doesn't matter — but we await the counter first
+      // so we can report an accurate position in the response.
+      const currentCountStr = await env.WAITLIST.get(COUNTER_KEY)
+      const currentCount = currentCountStr ? Number(currentCountStr) : 0
+      const position = currentCount + 1
+
+      await Promise.all([
+        env.WAITLIST.put(entryKey, JSON.stringify({ email, createdAt } satisfies WaitlistEntry)),
+        env.WAITLIST.put(COUNTER_KEY, String(position)),
+      ])
 
       return json({
         ok: true,
         message: "You're on the list — we'll be in touch soon.",
-        position: waitlist.length,
+        position,
       })
     }
 
