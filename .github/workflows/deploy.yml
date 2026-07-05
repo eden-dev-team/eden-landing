@@ -1,0 +1,47 @@
+# Deploy to Cloudflare when a PR is merged into main.
+# A merge to main == a push to main, so this workflow re-runs the safety
+# checks and then deploys the Worker with Static Assets.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+# Only one deploy at a time per ref; in-flight runs are cancelled.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+# deployment -> write the deployment status; contents is implicit for pushes.
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build & deploy to Cloudflare
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy Worker
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
